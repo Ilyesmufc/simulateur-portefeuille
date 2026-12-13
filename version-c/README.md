@@ -27,7 +27,7 @@ Ne mettez jamais la clé dans le code ni sur GitHub. Sans clé, le jeu se lance 
 
 ## Jouer
 ```bash
-./portefeuille mohamed
+./portefeuille john
 ```
 Le nom du joueur sert à sauvegarder sa partie dans `sauvegardes/`. Relancer avec le même nom reprend la partie.
 

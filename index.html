@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simulateur de portefeuille — Actions US</title>
+<title>Simulateur de portefeuille — Marchés</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -45,6 +45,11 @@ button.sell{background:var(--dn)}
 .hide{display:none!important}
 svg{width:100%;height:auto;display:block}
 .tip{font-size:13px;color:var(--mut);min-height:20px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{background:transparent;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13px;font-weight:500}
+.chip.on{background:var(--ac);color:#111;border-color:var(--ac)}
+.tag{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:4px}
+#mktwrap{max-height:430px;overflow:auto}
 </style>
 </head>
 <body>
@@ -55,12 +60,12 @@ svg{width:100%;height:auto;display:block}
 
 <section id="start" class="card">
   <h2>Nouvelle partie</h2>
-  <p>Chaque joueur démarre avec <b>100 000 $</b> à investir dans 10 grandes actions américaines. Objectif : faire mieux que l'indice et que les autres joueurs.</p>
+  <p>Chaque joueur démarre avec <b>100 000 $</b> à placer sur plus de 40 actifs : actions américaines, indices, ETF à effet de levier, matières premières, devises et cryptomonnaies. On peut acheter, mais aussi <b>vendre à découvert</b> pour gagner quand un cours baisse. Objectif : faire mieux que le S&amp;P 500 et que les autres joueurs.</p>
   <label for="name">Votre pseudo</label>
-  <input id="name" maxlength="20" placeholder="ex : mohamed">
+  <input id="name" maxlength="20" placeholder="ex : john">
   <label for="key">Clé API Finnhub (facultative, pour les cours réels)</label>
   <input id="key" placeholder="Laisser vide pour le mode démo">
-  <p style="font-size:13px">Sans clé, les cours sont simulés. Avec une clé gratuite de <a href="https://finnhub.io" target="_blank" rel="noopener" style="color:var(--ac)">finnhub.io</a>, ce sont les vrais cours, mis à jour toutes les 30 secondes. La clé reste sur votre appareil.</p>
+  <p style="font-size:13px">Sans clé, les cours sont simulés. Avec une clé gratuite de <a href="https://finnhub.io" target="_blank" rel="noopener" style="color:var(--ac)">finnhub.io</a>, ce sont les vrais cours : les cryptos toutes les 10 secondes, 24 h/24, et les autres actifs en continu pendant l'ouverture de Wall Street. La clé reste sur votre appareil.</p>
   <button id="go">Jouer</button>
 </section>
 
@@ -69,7 +74,7 @@ svg{width:100%;height:auto;display:block}
     <div class="kpis">
       <div><small>Valeur du portefeuille</small><b id="kVal">—</b></div>
       <div><small>Performance</small><b id="kPerf">—</b></div>
-      <div><small>Indice de référence</small><b id="kIdx">—</b></div>
+      <div><small>S&amp;P 500 (référence)</small><b id="kIdx">—</b></div>
     </div>
     <div class="tip" id="tip">Survolez la courbe pour voir les valeurs.</div>
     <div id="chart"></div>
@@ -77,7 +82,8 @@ svg{width:100%;height:auto;display:block}
 
   <section class="card">
     <h2>Marché</h2>
-    <table><thead><tr><th>Action</th><th>Prix ($)</th><th>Jour</th><th>Depuis départ</th></tr></thead><tbody id="mkt"></tbody></table>
+    <div class="chips" id="cats"></div>
+    <div id="mktwrap"><table><thead><tr><th>Actif</th><th>Prix ($)</th><th>Jour</th><th>Depuis départ</th></tr></thead><tbody id="mkt"></tbody></table></div>
     <p class="mut" style="font-size:12px;margin:10px 0 0" id="upd">—</p>
   </section>
 
@@ -85,9 +91,34 @@ svg{width:100%;height:auto;display:block}
     <h2>Passer un ordre</h2>
     <div class="row" style="margin-bottom:10px">
       <select id="tk"></select>
-      <input id="qty" type="number" min="1" step="1" value="10" style="width:100px">
-      <button id="buy">Acheter</button><button id="sell" class="sell">Vendre</button>
+      <input id="qty" type="number" min="0" step="any" value="10" style="width:110px" title="Quantité">
     </div>
+    <div class="row" style="margin-bottom:10px">
+      <select id="otype">
+        <option value="mkt">Au marché</option><option value="lim">À cours limité</option>
+        <option value="stop">Stop</option><option value="trail">Stop suiveur</option>
+      </select>
+      <input id="opx" type="number" min="0" step="any" placeholder="Prix ($)" style="width:130px" class="hide">
+    </div>
+    <div class="row" style="margin-bottom:10px" id="prot">
+      <input id="sl" type="number" min="0" step="any" placeholder="Stop-loss ($)" style="width:140px">
+      <input id="tp" type="number" min="0" step="any" placeholder="Objectif ($)" style="width:140px">
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <button id="buy">Acheter</button><button id="sell" class="sell">Vendre</button>
+      <label class="mut" style="font-size:13px;margin-left:auto">Levier <select id="lev"><option>1</option><option>2</option><option>5</option><option>10</option></select></label>
+    </div>
+    <p class="mut" style="font-size:12px;margin:0 0 8px">Vendre un actif que vous n'avez pas ouvre une <b>vente à découvert</b> : vous gagnez si le cours baisse. Acheter le rachète. Les quantités peuvent être décimales (ex : 0,05 BTC).</p>
+    <details class="mut" style="font-size:12px;margin:0 0 10px"><summary style="cursor:pointer">Comprendre les ordres</summary>
+      <p><b>Au marché</b> : exécuté tout de suite, au cours actuel.<br>
+      <b>À cours limité</b> : achat seulement si le cours descend à votre prix ou en dessous, vente seulement s'il monte à votre prix ou au-dessus.<br>
+      <b>Stop</b> : se déclenche quand le cours franchit votre prix (vente si le cours baisse jusqu'au stop, achat s'il monte jusqu'au stop), puis s'exécute au marché.<br>
+      <b>Stop suiveur</b> : un stop qui suit le cours à une distance en %. Pour une vente, il monte avec le cours et se déclenche si le cours recule de ce % depuis son plus haut.<br>
+      <b>Stop-loss et objectif</b> : avec un ordre au marché, ils placent deux ordres de sortie liés. Le stop-loss coupe la perte, l'objectif encaisse le gain. Quand l'un s'exécute, l'autre est annulé.<br>
+      <b>Levier</b> : avec ×2, vous pouvez détenir des positions jusqu'à 2 fois la valeur de votre portefeuille. Gains et pertes sont multipliés d'autant. Si les pertes dépassent la marge, les positions sont liquidées automatiquement (appel de marge).</p>
+    </details>
+    <h2>Ordres en attente</h2>
+    <div id="pend" style="font-size:13px;margin-bottom:12px"></div>
     <p class="mut" id="est" style="font-size:13px;margin:0 0 12px">—</p>
     <h2>Journal</h2>
     <div id="log"></div>
@@ -107,24 +138,39 @@ svg{width:100%;height:auto;display:block}
 </main>
 
 <script>
-const START=100000, FEE=0.001, LIVE_MS=30000, DEMO_MS=3000;
+const START=100000, FEE=0.001, TICK_LIVE=10000, DEMO_MS=3000, FH_PER_TICK=3, REF='SPY';
+// [symbole, nom, catégorie, prix démo, rendement annuel démo, volatilité annuelle démo, symbole Binance]
+const CATS=['Actions','Indices','Levier','Matières premières','Devises','Crypto'];
 const ASSETS=[
- ['AAPL','Apple',230,.10,.25],['MSFT','Microsoft',420,.10,.25],['NVDA','Nvidia',140,.20,.50],
- ['GOOGL','Alphabet',170,.10,.30],['AMZN','Amazon',190,.10,.32],['META','Meta',560,.12,.38],
- ['TSLA','Tesla',250,.10,.60],['JPM','JPMorgan',220,.07,.22],['XOM','ExxonMobil',115,.06,.25],['KO','Coca-Cola',65,.05,.15]];
+ ['AAPL','Apple','Actions',230,.10,.25],['MSFT','Microsoft','Actions',420,.10,.25],['NVDA','Nvidia','Actions',140,.20,.50],
+ ['GOOGL','Alphabet','Actions',170,.10,.30],['AMZN','Amazon','Actions',190,.10,.32],['META','Meta','Actions',560,.12,.38],
+ ['TSLA','Tesla','Actions',250,.10,.60],['AMD','AMD','Actions',150,.12,.55],['PLTR','Palantir','Actions',60,.15,.70],
+ ['COIN','Coinbase','Actions',250,.10,.80],['MSTR','Strategy','Actions',300,.10,.95],['GME','GameStop','Actions',25,0,.90],
+ ['JPM','JPMorgan','Actions',220,.07,.22],['XOM','ExxonMobil','Actions',115,.06,.25],['KO','Coca-Cola','Actions',65,.05,.15],
+ ['SPY','S&P 500','Indices',580,.08,.17],['QQQ','Nasdaq 100','Indices',500,.10,.22],['DIA','Dow Jones','Indices',430,.07,.16],['IWM','Russell 2000','Indices',220,.07,.24],
+ ['TQQQ','Nasdaq 100 ×3','Levier',75,.20,.65],['SQQQ','Nasdaq 100 ×−3','Levier',8,-.25,.65],['SPXL','S&P 500 ×3','Levier',160,.18,.50],
+ ['SOXL','Semi-conducteurs ×3','Levier',30,.15,1.0],['UVXY','Volatilité VIX ×1,5','Levier',25,-.60,1.0],
+ ['GLD','Or','Matières premières',240,.06,.15],['SLV','Argent','Matières premières',28,.05,.28],['USO','Pétrole brut','Matières premières',75,.03,.35],
+ ['UNG','Gaz naturel','Matières premières',15,-.05,.60],['CPER','Cuivre','Matières premières',28,.04,.25],['DBA','Agriculture','Matières premières',26,.03,.15],['WEAT','Blé','Matières premières',5,0,.30],
+ ['FXE','Euro','Devises',100,0,.08],['FXB','Livre sterling','Devises',120,0,.09],['FXY','Yen','Devises',60,0,.10],['UUP','Dollar (indice)','Devises',28,0,.07],
+ ['BTC','Bitcoin','Crypto',90000,.25,.55,'BTCUSDT'],['ETH','Ether','Crypto',3200,.25,.70,'ETHUSDT'],['SOL','Solana','Crypto',180,.30,.90,'SOLUSDT'],
+ ['BNB','BNB','Crypto',650,.20,.60,'BNBUSDT'],['XRP','XRP','Crypto',2,.20,.90,'XRPUSDT'],['DOGE','Dogecoin','Crypto',.3,.20,1.1,'DOGEUSDT']];
 const $=s=>document.querySelector(s);
 const fmt=(v,d=2)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fp=v=>fmt(v,Math.abs(v)<1?4:2);
+const fq=v=>v.toLocaleString('fr-FR',{maximumFractionDigits:6});
 const pc=v=>(v>=0?'+':'')+fmt(v)+' %';
 const cl=v=>v>=0?'up':'dn';
+const rd=v=>Math.round(v*1e6)/1e6;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 // ---------- Marché ----------
-let M={}, live=false, key='', timer=null, sel='NVDA';
+let M={}, live=false, key='', timer=null, sel='NVDA', cat='Actions', rot=0, nTick=0;
 function initMarket(){
-  const saved=store.get('sim_market',null);
-  ASSETS.forEach(([t,n,p,mu,s])=>{
+  const saved=store.get('sim2_market',null);M={};
+  ASSETS.forEach(([t,n,c,p,mu,s,bn])=>{
     const o=saved&&saved[t];
-    M[t]={t,n,mu,s,price:o?o.price:p,prev:o?o.prev:p,start:o?o.start:p};
+    M[t]={t,n,c,mu,s,bn,price:o?o.price:p,prev:o?o.prev:p,start:o?o.start:p};
   });
 }
 function normal(){let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())}
@@ -132,43 +178,129 @@ function simulate(){
   const dt=1/252;
   Object.values(M).forEach(a=>{a.prev=a.price;a.price*=Math.exp((a.mu-a.s*a.s/2)*dt+a.s*Math.sqrt(dt)*normal())});
 }
-async function fetchLive(){
-  let ok=0;
-  await Promise.all(Object.values(M).map(async a=>{
+// Cryptos : API publique de Binance (sans clé, 24 h/24). Prix en USDT, un dollar numérique qui vaut 1 $.
+async function fetchCrypto(){
+  const cr=Object.values(M).filter(a=>a.bn), q=encodeURIComponent(JSON.stringify(cr.map(a=>a.bn)));
+  for(const host of ['https://data-api.binance.vision','https://api.binance.com']){
     try{
-      const r=await fetch(`https://finnhub.io/api/v1/quote?symbol=${a.t}&token=${encodeURIComponent(key)}`);
-      const j=await r.json();
+      const j=await (await fetch(`${host}/api/v3/ticker/24hr?symbols=${q}`)).json();
+      if(!Array.isArray(j))continue;let ok=0;
+      j.forEach(x=>{const a=cr.find(a=>a.bn===x.symbol);if(a&&+x.lastPrice>0){a.price=+x.lastPrice;a.prev=+x.openPrice||a.prev;ok++}});
+      if(ok)return ok;
+    }catch(e){}
+  }
+  return 0;
+}
+// Autres actifs : API Finnhub (clé gratuite, 60 requêtes par minute). On les met à jour par petits groupes.
+async function fetchFinnhub(list){
+  let ok=0;
+  await Promise.all(list.map(async a=>{
+    try{
+      const j=await (await fetch(`https://finnhub.io/api/v1/quote?symbol=${a.t}&token=${encodeURIComponent(key)}`)).json();
       if(j&&j.c>0){a.price=j.c;if(j.pc>0)a.prev=j.pc;ok++}
     }catch(e){}
   }));
   return ok;
 }
-function index(){const v=Object.values(M);return 100*v.reduce((s,a)=>s+a.price/a.start,0)/v.length}
+async function fetchLive(all){
+  const fh=Object.values(M).filter(a=>!a.bn);
+  let list=fh;
+  if(!all){list=[];for(let i=0;i<FH_PER_TICK;i++)list.push(fh[(rot+i)%fh.length]);rot=(rot+FH_PER_TICK)%fh.length}
+  const [c,f]=await Promise.all([fetchCrypto(),fetchFinnhub(list)]);
+  return{c,f};
+}
+function index(){return 100*M[REF].price/M[REF].start}
 
 // ---------- Joueur ----------
 let P=null, name='';
-function newPlayer(){return{cash:START,fees:0,orders:0,pos:{},hist:[],log:[]}}
+function newPlayer(){return{cash:START,fees:0,orders:0,pos:{},hist:[],log:[],pend:[],lev:1,nid:1}}
+function fix(p){p.pend=p.pend||[];p.lev=p.lev||1;p.nid=p.nid||1;return p}
 function value(p=P){return p.cash+Object.entries(p.pos).reduce((s,[t,x])=>s+x.q*(M[t]?M[t].price:0),0)}
-function save(){const all=store.get('sim_players',{});all[name]=P;store.set('sim_players',all);
-  if(!live){const m={};Object.values(M).forEach(a=>m[a.t]={price:a.price,prev:a.prev,start:a.start});store.set('sim_market',m)}}
-function record(){P.hist.push([Date.now(),value(),index()]);if(P.hist.length>2000)P.hist.shift()}
+function gross(pos){return Object.entries(pos).reduce((s,[t,x])=>s+Math.abs(x.q)*M[t].price,0)}
+function shortExposure(pos){return Object.entries(pos).reduce((s,[t,x])=>s+(x.q<0?-x.q*M[t].price:0),0)}
+function save(){const all=store.get('sim2_players',{});all[name]=P;store.set('sim2_players',all);
+  if(!live){const m={};Object.values(M).forEach(a=>m[a.t]={price:a.price,prev:a.prev,start:a.start});store.set('sim2_market',m)}}
+function record(){P.hist.push([Date.now(),value(),index()]);if(P.hist.length>3000)P.hist.shift()}
 function log(msg){P.log.unshift(new Date().toLocaleTimeString('fr-FR')+' — '+msg);P.log=P.log.slice(0,60)}
 
-function order(side){
-  const q=Math.floor(+$('#qty').value), a=M[sel];
-  if(!(q>0))return alert('Quantité invalide.');
-  const amount=q*a.price, fee=amount*FEE, x=P.pos[sel]||{q:0,c:0};
-  if(side==='buy'){
-    if(amount+fee>P.cash)return alert(`Fonds insuffisants : il faut ${fmt(amount+fee)} $, vous avez ${fmt(P.cash)} $.`);
-    x.c=(x.c*x.q+amount+fee)/(x.q+q);x.q+=q;P.cash-=amount+fee;P.pos[sel]=x;
-    log(`Achat de ${q} ${sel} à ${fmt(a.price)} $ (frais ${fmt(fee)} $)`);
-  }else{
-    if(q>x.q)return alert(`Vous n'avez que ${x.q} ${sel}.`);
-    const pv=amount-fee-q*x.c;x.q-=q;P.cash+=amount-fee;
-    if(x.q===0)delete P.pos[sel];
-    log(`Vente de ${q} ${sel} à ${fmt(a.price)} $ : plus-value ${pv>=0?'+':''}${fmt(pv)} $`);
+// Exécute un ordre au cours actuel. Renvoie un message d'erreur, ou rien si l'ordre est passé.
+function execute(t,side,q,why=''){
+  const a=M[t], d=side==='buy'?q:-q, x=P.pos[t]||{q:0,c:0}, amount=q*a.price, fee=amount*FEE, nq=rd(x.q+d);
+  // Contrôle de marge : positions totales (achats + ventes à découvert) ≤ levier × valeur du portefeuille
+  const after={...P.pos,[t]:{q:nq,c:x.c}}, cash=P.cash-d*a.price-fee, val=cash+Object.entries(after).reduce((s,[k,y])=>s+y.q*M[k].price,0);
+  if(Math.abs(nq)>Math.abs(x.q)||Math.sign(nq)!==Math.sign(x.q)){
+    if(val<=0||gross(after)>P.lev*val+1e-6)
+      return P.lev===1&&nq>0?`fonds insuffisants (il faut ${fmt(amount+fee)} $, vous avez ${fmt(P.cash)} $)`:`marge insuffisante : vos positions dépasseraient ${P.lev} × la valeur du portefeuille`;
   }
-  P.fees+=fee;P.orders++;record();save();render();
+  let pnl=0;
+  if(x.q!==0&&Math.sign(d)!==Math.sign(x.q)){const closed=Math.min(Math.abs(d),Math.abs(x.q));pnl=closed*(a.price-x.c)*Math.sign(x.q)}
+  let c=x.c;
+  if(nq===0)c=0;
+  else if(x.q===0||Math.sign(nq)!==Math.sign(x.q))c=a.price;
+  else if(Math.abs(nq)>Math.abs(x.q))c=(x.c*Math.abs(x.q)+a.price*q)/Math.abs(nq);
+  P.cash=cash;
+  if(nq===0){delete P.pos[t];P.pend=P.pend.filter(o=>!(o.t===t&&o.exit))}else P.pos[t]={q:nq,c};
+  const pr=`${fq(q)} ${t} à ${fp(a.price)} $`, res=pnl?` : résultat ${pnl>=0?'+':''}${fmt(pnl)} $`:'';
+  const verb=side==='buy'?(x.q<0?'Rachat de ':'Achat de '):(x.q>0&&nq>=0?'Vente de ':x.q>0?'Vente puis vente à découvert de ':'Vente à découvert de ');
+  log((why?why+' — ':'')+verb+pr+res+` (frais ${fmt(fee)} $)`);
+  P.fees+=fee;P.orders++;
+}
+const num=id=>+String($(id).value).replace(',','.');
+const TYPES={lim:'Limite',stop:'Stop',trail:'Stop suiveur'};
+function describe(o){const s=o.side==='buy'?'Achat':'Vente';
+  return `${o.exit?(o.type==='stop'?'Stop-loss':'Objectif')+' · ':''}${s} ${fq(o.q)} ${o.t} · ${TYPES[o.type]} ${o.type==='trail'?fmt(o.pct,1)+' % (déclenchement '+fp(trailLevel(o))+' $)':fp(o.px)+' $'}`}
+function trailLevel(o){return o.side==='sell'?o.ref*(1-o.pct/100):o.ref*(1+o.pct/100)}
+function order(side){
+  const q=rd(num('#qty')), a=M[sel], type=$('#otype').value;
+  if(!(q>0))return alert('Quantité invalide.');
+  if(type==='mkt'){
+    const sl=num('#sl'), tp=num('#tp');
+    // Vérifie que le stop-loss et l'objectif sont du bon côté du cours
+    const long=side==='buy';
+    if(sl>0&&(long?sl>=a.price:sl<=a.price))return alert(long?'Le stop-loss doit être sous le cours actuel.':'Pour une vente à découvert, le stop-loss doit être au-dessus du cours actuel.');
+    if(tp>0&&(long?tp<=a.price:tp>=a.price))return alert(long?'L’objectif doit être au-dessus du cours actuel.':'Pour une vente à découvert, l’objectif doit être sous le cours actuel.');
+    const err=execute(sel,side,q);if(err)return alert('Ordre refusé : '+err+'.');
+    const grp=(sl>0&&tp>0)?P.nid++:0, ex=long?'sell':'buy';
+    if(sl>0)P.pend.push({id:P.nid++,t:sel,side:ex,q,type:'stop',px:sl,exit:1,grp});
+    if(tp>0)P.pend.push({id:P.nid++,t:sel,side:ex,q,type:'lim',px:tp,exit:1,grp});
+    $('#sl').value=$('#tp').value='';
+  }else{
+    const v=num('#opx');
+    if(!(v>0))return alert(type==='trail'?'Indiquez une distance en % (ex : 5).':'Indiquez un prix de déclenchement.');
+    if(type==='trail'&&v>=100)return alert('La distance doit être inférieure à 100 %.');
+    const o={id:P.nid++,t:sel,side,q,type};
+    if(type==='trail'){o.pct=v;o.ref=a.price}else o.px=v;
+    P.pend.push(o);log('Ordre placé : '+describe(o));$('#opx').value='';
+  }
+  record();save();render();
+}
+// À chaque mise à jour des cours, on regarde si des ordres en attente doivent se déclencher
+function checkPending(){
+  const done=[];
+  P.pend.forEach(o=>{
+    if(done.includes(o.id))return;
+    const p=M[o.t].price;let go=false;
+    if(o.type==='lim')go=o.side==='buy'?p<=o.px:p>=o.px;
+    else if(o.type==='stop')go=o.side==='buy'?p>=o.px:p<=o.px;
+    else{o.ref=o.side==='sell'?Math.max(o.ref,p):Math.min(o.ref,p);go=o.side==='sell'?p<=trailLevel(o):p>=trailLevel(o)}
+    if(!go)return;
+    let q=o.q;
+    if(o.exit){const x=P.pos[o.t];q=x?Math.min(q,Math.abs(x.q)):0}
+    done.push(o.id);
+    if(o.grp)P.pend.forEach(k=>{if(k.grp===o.grp&&k.id!==o.id)done.push(k.id)});
+    if(q>0){const err=execute(o.t,o.side,q,'Ordre déclenché ('+describe(o)+')');if(err)log('Ordre annulé ('+describe(o)+') : '+err)}
+  });
+  P.pend=P.pend.filter(o=>!done.includes(o.id));
+}
+// Appel de marge : si les pertes mangent la marge, toutes les positions sont soldées au marché
+function marginCall(){
+  const v=value();if(!Object.keys(P.pos).length)return;
+  if(v<=0||gross(P.pos)>P.lev*v*1.25){
+    Object.entries(P.pos).forEach(([t,x])=>{const side=x.q>0?'sell':'buy',a=M[t],q=Math.abs(x.q),fee=q*a.price*FEE;
+      P.cash+=x.q*a.price-fee;P.fees+=fee;P.orders++;delete P.pos[t]});
+    P.pend=P.pend.filter(o=>!o.exit);
+    log('APPEL DE MARGE : pertes trop fortes, toutes les positions ont été liquidées.');
+  }
 }
 
 // ---------- Statistiques ----------
@@ -176,7 +308,9 @@ function stats(){
   const h=P.hist;if(h.length<3)return null;
   const r=[];for(let i=1;i<h.length;i++)r.push(h[i][1]/h[i-1][1]-1);
   const m=r.reduce((s,x)=>s+x,0)/r.length, sd=Math.sqrt(r.reduce((s,x)=>s+(x-m)**2,0)/(r.length-1));
-  const per=live?252*13:252; // en direct : ~13 relevés par séance de 6 h 30 toutes les 30 s
+  // Nombre de relevés par an : en démo, 1 relevé = 1 séance ; en direct, on part de l'écart moyen entre deux relevés
+  const dtm=(h[h.length-1][0]-h[0][0])/(h.length-1)/1000;
+  const per=live?Math.max(252,252*6.5*3600/Math.max(dtm,1)):252;
   let peak=h[0][1],dd=0;h.forEach(x=>{peak=Math.max(peak,x[1]);dd=Math.min(dd,x[1]/peak-1)});
   const vol=sd*Math.sqrt(per);
   return{vol,sharpe:vol>0?(m*per-.02)/vol:0,dd};
@@ -185,11 +319,11 @@ function stats(){
 // ---------- Affichage ----------
 function chart(){
   const h=P.hist.slice(-300);if(h.length<2){$('#chart').innerHTML='<p class="mut">La courbe apparaîtra après les premières mises à jour.</p>';return}
-  const W=1000,H=220,v=h.map(x=>x[1]),b=h.map(x=>START*x[2]/h[0][2]*(h[0][1]/START));
+  const W=1000,H=220,v=h.map(x=>x[1]),b=h.map(x=>h[0][1]*x[2]/h[0][2]);
   const all=v.concat(b),mn=Math.min(...all),mx=Math.max(...all);
   const X=i=>10+i*(W-20)/(h.length-1),Y=y=>15+(mx-y)*(H-30)/((mx-mn)||1);
   const line=(a,c,w)=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" points="${a.map((y,i)=>X(i)+','+Y(y)).join(' ')}"/>`;
-  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" id="cs">${line(b,'#55555f',2)}${line(v,'var(--ac)',3)}<line id="cx" y1="0" y2="${H}" stroke="#777" stroke-dasharray="4 4" style="display:none"/></svg><p class="mut" style="font-size:12px;margin:6px 0 0"><span style="color:var(--ac)">━</span> votre portefeuille &nbsp; <span style="color:#777">━</span> indice de référence (même mise de départ)</p>`;
+  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" id="cs">${line(b,'#55555f',2)}${line(v,'var(--ac)',3)}<line id="cx" y1="0" y2="${H}" stroke="#777" stroke-dasharray="4 4" style="display:none"/></svg><p class="mut" style="font-size:12px;margin:6px 0 0"><span style="color:var(--ac)">━</span> votre portefeuille &nbsp; <span style="color:#777">━</span> S&amp;P 500 (même mise de départ)</p>`;
   const s=$('#cs');
   s.onpointermove=s.onpointerdown=e=>{const r=s.getBoundingClientRect(),i=Math.max(0,Math.min(h.length-1,Math.round(((e.clientX-r.left)/r.width*W-10)/(W-20)*(h.length-1))));
     $('#cx').setAttribute('x1',X(i));$('#cx').setAttribute('x2',X(i));$('#cx').style.display='';
@@ -200,26 +334,31 @@ function render(){
   $('#kVal').textContent=fmt(val)+' $';
   $('#kPerf').innerHTML=`<span class="${cl(perf)}">${pc(perf)}</span>`;
   $('#kIdx').innerHTML=`<span class="${cl(idx)}">${pc(idx)}</span>`;
-  $('#mkt').innerHTML=Object.values(M).map(a=>`<tr data-t="${a.t}" class="${a.t===sel?'sel':''}"><td><b>${a.t}</b> <span class="mut">${a.n}</span></td><td>${fmt(a.price)}</td><td class="${cl(a.price-a.prev)}">${pc(100*(a.price/a.prev-1))}</td><td class="${cl(a.price-a.start)}">${pc(100*(a.price/a.start-1))}</td></tr>`).join('');
-  const rows=Object.entries(P.pos).map(([t,x])=>{const v=x.q*M[t].price;return`<tr><td><b>${t}</b></td><td>${x.q}</td><td>${fmt(x.c)}</td><td>${fmt(v)}</td><td class="${cl(v-x.q*x.c)}">${fmt(v-x.q*x.c)}</td><td>${fmt(100*v/val,1)} %</td></tr>`});
+  $('#cats').innerHTML=['Tout',...CATS].map(c=>`<button class="chip${c===cat?' on':''}" data-c="${c}">${c}</button>`).join('');
+  $('#mkt').innerHTML=Object.values(M).filter(a=>cat==='Tout'||a.c===cat).map(a=>`<tr data-t="${a.t}" class="${a.t===sel?'sel':''}"><td><b>${a.t}</b> <span class="mut">${a.n}</span>${P.pos[a.t]?`<span class="tag">${P.pos[a.t].q<0?'à découvert':'détenu'}</span>`:''}</td><td>${fp(a.price)}</td><td class="${cl(a.price-a.prev)}">${pc(100*(a.price/a.prev-1))}</td><td class="${cl(a.price-a.start)}">${pc(100*(a.price/a.start-1))}</td></tr>`).join('');
+  const rows=Object.entries(P.pos).map(([t,x])=>{const v=x.q*M[t].price,g=x.q*(M[t].price-x.c);return`<tr><td><b>${t}</b>${x.q<0?'<span class="tag">à découvert</span>':''}</td><td>${fq(x.q)}</td><td>${fp(x.c)}</td><td>${fmt(v)}</td><td class="${cl(g)}">${fmt(g)}</td><td>${fmt(100*v/val,1)} %</td></tr>`});
   rows.push(`<tr><td><b>Liquidités</b></td><td></td><td></td><td>${fmt(P.cash)}</td><td></td><td>${fmt(100*P.cash/val,1)} %</td></tr>`);
   $('#pf').innerHTML=rows.join('');
-  const s=stats();
-  $('#stats').innerHTML=[['Ordres passés',P.orders],['Frais payés',fmt(P.fees)+' $'],
+  const s=stats(),se=shortExposure(P.pos),gx=gross(P.pos);
+  $('#stats').innerHTML=[['Ordres passés',P.orders],['Frais payés',fmt(P.fees)+' $'],['Positions à découvert',fmt(se)+' $ ('+fmt(100*se/val,1)+' %)'],['Levier utilisé',fmt(gx/val,2)+' × (max '+P.lev+' ×)'],
     ['Volatilité annualisée',s?fmt(100*s.vol,1)+' %':'—'],['Ratio de Sharpe',s?fmt(s.sharpe):'—'],['Perte maximale',s?fmt(100*s.dd,1)+' %':'—']]
     .map(([k,v])=>`<tr><td class="mut">${k}</td><td>${v}</td></tr>`).join('');
-  const all=store.get('sim_players',{});all[name]=P;
+  const all=store.get('sim2_players',{});all[name]=P;Object.values(all).forEach(fix);
   $('#rank').innerHTML=Object.entries(all).map(([n,p])=>[n,value(p)]).sort((a,b)=>b[1]-a[1])
     .map(([n,v],i)=>`<tr><td>${i+1}. ${n===name?'<b>'+n+'</b>':n}</td><td>${fmt(v)} $</td><td class="${cl(v-START)}">${pc(100*(v/START-1))}</td></tr>`).join('');
   $('#log').innerHTML=P.log.map(l=>`<div>${l}</div>`).join('')||'<div>Aucun ordre pour l’instant.</div>';
-  const a=M[sel],q=Math.floor(+$('#qty').value)||0;
-  $('#est').textContent=`${q} × ${a.t} à ${fmt(a.price)} $ = ${fmt(q*a.price)} $ (+ ${fmt(q*a.price*FEE)} $ de frais) · Liquidités : ${fmt(P.cash)} $`;
+  const a=M[sel],q=rd(+String($('#qty').value).replace(',','.'))||0,x=P.pos[sel];
+  $('#est').textContent=`${fq(q)} × ${a.t} à ${fp(a.price)} $ = ${fmt(q*a.price)} $ (+ ${fmt(q*a.price*FEE)} $ de frais) · Liquidités : ${fmt(P.cash)} $`+(x?` · Position : ${fq(x.q)}`:'');
+  $('#pend').innerHTML=P.pend.map(o=>`<div class="row" style="justify-content:space-between;border-bottom:1px dashed var(--line);padding:4px 0"><span>${describe(o)}</span><button class="ghost" data-x="${o.id}" style="padding:2px 9px;font-size:12px">Annuler</button></div>`).join('')||'<span class="mut">Aucun ordre en attente.</span>';
+  const ty=$('#otype').value;$('#opx').classList.toggle('hide',ty==='mkt');$('#prot').classList.toggle('hide',ty!=='mkt');
+  $('#opx').placeholder=ty==='trail'?'Distance (%)':'Prix ($)';$('#lev').value=P.lev;
   chart();
 }
 async function tick(){
-  if(live){const ok=await fetchLive();if(!ok)log('Cours non mis à jour (clé ou connexion ?)')}else simulate();
+  if(live){const r=await fetchLive(false);if(!r.c&&!r.f)log('Cours non mis à jour (clé ou connexion ?)')}else simulate();
+  checkPending();marginCall();
   record();save();render();
-  $('#upd').textContent=(live?'Cours réels Finnhub':'Mode démo : cours simulés')+' · mis à jour à '+new Date().toLocaleTimeString('fr-FR');
+  $('#upd').textContent=(live?'Cours réels : cryptos via Binance, autres actifs via Finnhub':'Mode démo : cours simulés, une séance toutes les 3 s')+' · mis à jour à '+new Date().toLocaleTimeString('fr-FR');
 }
 
 // ---------- Démarrage ----------
@@ -227,24 +366,29 @@ async function start(){
   name=$('#name').value.trim().replace(/[^\w\- àâçéèêëîïôûùüÿ]/gi,'')||'joueur';
   key=$('#key').value.trim();store.set('sim_last',{name,key});
   initMarket();live=false;
-  if(key){$('#mode').textContent='Connexion…';const ok=await fetchLive();live=ok>0;
-    if(live)Object.values(M).forEach(a=>{const s=store.get('sim_start_live',{});a.start=s[a.t]||a.price;s[a.t]=a.start;store.set('sim_start_live',s)});
-    else alert('Impossible de récupérer les cours avec cette clé : passage en mode démo.')}
-  const all=store.get('sim_players',{});P=all[name]||newPlayer();
+  if(key){$('#mode').textContent='Connexion…';const r=await fetchLive(true);live=r.f>0;
+    if(live){const s=store.get('sim2_start_live',{});Object.values(M).forEach(a=>{a.start=s[a.t]||a.price;s[a.t]=a.start});store.set('sim2_start_live',s)}
+    else{initMarket();alert('Impossible de récupérer les cours avec cette clé : passage en mode démo.')}}
+  const all=store.get('sim2_players',{});P=fix(all[name]||newPlayer());
   if(!all[name])log(`Bienvenue ${name} ! Vous démarrez avec 100 000 $.`);
   record();save();
   $('#mode').textContent=live?'Cours réels':'Mode démo';$('#mode').className='badge'+(live?' live':'');
   $('#who').textContent=name;
-  $('#tk').innerHTML=Object.values(M).map(a=>`<option value="${a.t}">${a.t} — ${a.n}</option>`).join('');$('#tk').value=sel;
+  $('#tk').innerHTML=CATS.map(c=>`<optgroup label="${c}">`+Object.values(M).filter(a=>a.c===c).map(a=>`<option value="${a.t}">${a.t} — ${a.n}</option>`).join('')+'</optgroup>').join('');$('#tk').value=sel;
   $('#start').classList.add('hide');$('#game').classList.remove('hide');
-  render();clearInterval(timer);timer=setInterval(tick,live?LIVE_MS:DEMO_MS);
+  render();clearInterval(timer);timer=setInterval(tick,live?TICK_LIVE:DEMO_MS);
 }
 $('#go').onclick=start;
 $('#name').onkeydown=e=>{if(e.key==='Enter')start()};
 $('#logout').onclick=()=>{clearInterval(timer);$('#game').classList.add('hide');$('#start').classList.remove('hide')};
 $('#buy').onclick=()=>order('buy');$('#sell').onclick=()=>order('sell');
-$('#tk').onchange=e=>{sel=e.target.value;render()};
+$('#tk').onchange=e=>{sel=e.target.value;cat=M[sel].c;render()};
 $('#qty').oninput=()=>render();
+$('#otype').onchange=()=>render();
+$('#lev').onchange=e=>{const l=+e.target.value;if(gross(P.pos)>l*value()){alert(`Impossible : vos positions dépassent déjà ${l} × la valeur du portefeuille.`);e.target.value=P.lev;return}
+  P.lev=l;log('Levier maximum réglé sur ×'+l);save();render()};
+$('#pend').onclick=e=>{const b=e.target.closest('button');if(b){const id=+b.dataset.x,o=P.pend.find(o=>o.id===id);P.pend=P.pend.filter(o=>o.id!==id);if(o)log('Ordre annulé : '+describe(o));save();render()}};
+$('#cats').onclick=e=>{const b=e.target.closest('button');if(b){cat=b.dataset.c;render()}};
 $('#mkt').onclick=e=>{const r=e.target.closest('tr');if(r){sel=r.dataset.t;$('#tk').value=sel;render()}};
 const last=store.get('sim_last',null);if(last){$('#name').value=last.name;$('#key').value=last.key||''}
 </script>
