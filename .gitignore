@@ -1,0 +1,4 @@
+*.o
+version-c/portefeuille
+version-c/sauvegardes/
+.DS_Store

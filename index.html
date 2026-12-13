@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur de portefeuille — Actions US</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f0f12;--card:#18181d;--line:#2a2a31;--fg:#f3f3f5;--mut:#9a9aa5;--ac:#d7ff4f;--up:#5ee6a0;--dn:#ff7a6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 'Space Grotesk',system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:20px;margin:0}h1 span{color:var(--ac)}
+h2{font-size:16px;margin:0 0 12px;color:var(--mut);font-weight:500;text-transform:uppercase;letter-spacing:.06em}
+main{max-width:1100px;margin:0 auto;padding:20px;display:grid;gap:16px;grid-template-columns:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.full{grid-column:1/-1}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500;font-size:13px}
+tr.sel td{background:#22222a}
+tbody tr{cursor:pointer}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+.big{font-size:34px;font-weight:700;line-height:1.1}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.kpis div{background:#121216;border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpis small{display:block;color:var(--mut);font-size:12px}
+.kpis b{font-size:18px}
+input,select,button{font:inherit;color:var(--fg);background:#121216;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+button{cursor:pointer;background:var(--ac);color:#111;border:0;font-weight:700}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:500}
+button.sell{background:var(--dn)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#log{max-height:160px;overflow:auto;font-size:13px;color:var(--mut)}
+#log div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.badge{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--mut)}
+.badge.live{color:var(--up);border-color:var(--up)}
+#start{max-width:460px;margin:60px auto}
+#start p{color:var(--mut)}
+#start label{display:block;margin:14px 0 6px;font-size:13px;color:var(--mut)}
+#start input{width:100%}
+.hide{display:none!important}
+svg{width:100%;height:auto;display:block}
+.tip{font-size:13px;color:var(--mut);min-height:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Simulateur de <span>portefeuille</span></h1>
+  <div class="row"><span id="mode" class="badge">—</span><span id="who" class="badge">—</span><button class="ghost" id="logout">Changer de joueur</button></div>
+</header>
+
+<section id="start" class="card">
+  <h2>Nouvelle partie</h2>
+  <p>Chaque joueur démarre avec <b>100 000 $</b> à investir dans 10 grandes actions américaines. Objectif : faire mieux que l'indice et que les autres joueurs.</p>
+  <label for="name">Votre pseudo</label>
+  <input id="name" maxlength="20" placeholder="ex : mohamed">
+  <label for="key">Clé API Finnhub (facultative, pour les cours réels)</label>
+  <input id="key" placeholder="Laisser vide pour le mode démo">
+  <p style="font-size:13px">Sans clé, les cours sont simulés. Avec une clé gratuite de <a href="https://finnhub.io" target="_blank" rel="noopener" style="color:var(--ac)">finnhub.io</a>, ce sont les vrais cours, mis à jour toutes les 30 secondes. La clé reste sur votre appareil.</p>
+  <button id="go">Jouer</button>
+</section>
+
+<main id="game" class="hide">
+  <section class="card full">
+    <div class="kpis">
+      <div><small>Valeur du portefeuille</small><b id="kVal">—</b></div>
+      <div><small>Performance</small><b id="kPerf">—</b></div>
+      <div><small>Indice de référence</small><b id="kIdx">—</b></div>
+    </div>
+    <div class="tip" id="tip">Survolez la courbe pour voir les valeurs.</div>
+    <div id="chart"></div>
+  </section>
+
+  <section class="card">
+    <h2>Marché</h2>
+    <table><thead><tr><th>Action</th><th>Prix ($)</th><th>Jour</th><th>Depuis départ</th></tr></thead><tbody id="mkt"></tbody></table>
+    <p class="mut" style="font-size:12px;margin:10px 0 0" id="upd">—</p>
+  </section>
+
+  <section class="card">
+    <h2>Passer un ordre</h2>
+    <div class="row" style="margin-bottom:10px">
+      <select id="tk"></select>
+      <input id="qty" type="number" min="1" step="1" value="10" style="width:100px">
+      <button id="buy">Acheter</button><button id="sell" class="sell">Vendre</button>
+    </div>
+    <p class="mut" id="est" style="font-size:13px;margin:0 0 12px">—</p>
+    <h2>Journal</h2>
+    <div id="log"></div>
+  </section>
+
+  <section class="card">
+    <h2>Mon portefeuille</h2>
+    <table><thead><tr><th>Ligne</th><th>Qté</th><th>Revient</th><th>Valeur</th><th>+/- value</th><th>Poids</th></tr></thead><tbody id="pf"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Statistiques et classement</h2>
+    <table><tbody id="stats"></tbody></table>
+    <h2 style="margin-top:18px">Classement (joueurs sur cet appareil)</h2>
+    <table><tbody id="rank"></tbody></table>
+  </section>
+</main>
+
+<script>
+const START=100000, FEE=0.001, LIVE_MS=30000, DEMO_MS=3000;
+const ASSETS=[
+ ['AAPL','Apple',230,.10,.25],['MSFT','Microsoft',420,.10,.25],['NVDA','Nvidia',140,.20,.50],
+ ['GOOGL','Alphabet',170,.10,.30],['AMZN','Amazon',190,.10,.32],['META','Meta',560,.12,.38],
+ ['TSLA','Tesla',250,.10,.60],['JPM','JPMorgan',220,.07,.22],['XOM','ExxonMobil',115,.06,.25],['KO','Coca-Cola',65,.05,.15]];
+const $=s=>document.querySelector(s);
+const fmt=(v,d=2)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pc=v=>(v>=0?'+':'')+fmt(v)+' %';
+const cl=v=>v>=0?'up':'dn';
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+// ---------- Marché ----------
+let M={}, live=false, key='', timer=null, sel='NVDA';
+function initMarket(){
+  const saved=store.get('sim_market',null);
+  ASSETS.forEach(([t,n,p,mu,s])=>{
+    const o=saved&&saved[t];
+    M[t]={t,n,mu,s,price:o?o.price:p,prev:o?o.prev:p,start:o?o.start:p};
+  });
+}
+function normal(){let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())}
+function simulate(){
+  const dt=1/252;
+  Object.values(M).forEach(a=>{a.prev=a.price;a.price*=Math.exp((a.mu-a.s*a.s/2)*dt+a.s*Math.sqrt(dt)*normal())});
+}
+async function fetchLive(){
+  let ok=0;
+  await Promise.all(Object.values(M).map(async a=>{
+    try{
+      const r=await fetch(`https://finnhub.io/api/v1/quote?symbol=${a.t}&token=${encodeURIComponent(key)}`);
+      const j=await r.json();
+      if(j&&j.c>0){a.price=j.c;if(j.pc>0)a.prev=j.pc;ok++}
+    }catch(e){}
+  }));
+  return ok;
+}
+function index(){const v=Object.values(M);return 100*v.reduce((s,a)=>s+a.price/a.start,0)/v.length}
+
+// ---------- Joueur ----------
+let P=null, name='';
+function newPlayer(){return{cash:START,fees:0,orders:0,pos:{},hist:[],log:[]}}
+function value(p=P){return p.cash+Object.entries(p.pos).reduce((s,[t,x])=>s+x.q*(M[t]?M[t].price:0),0)}
+function save(){const all=store.get('sim_players',{});all[name]=P;store.set('sim_players',all);
+  if(!live){const m={};Object.values(M).forEach(a=>m[a.t]={price:a.price,prev:a.prev,start:a.start});store.set('sim_market',m)}}
+function record(){P.hist.push([Date.now(),value(),index()]);if(P.hist.length>2000)P.hist.shift()}
+function log(msg){P.log.unshift(new Date().toLocaleTimeString('fr-FR')+' — '+msg);P.log=P.log.slice(0,60)}
+
+function order(side){
+  const q=Math.floor(+$('#qty').value), a=M[sel];
+  if(!(q>0))return alert('Quantité invalide.');
+  const amount=q*a.price, fee=amount*FEE, x=P.pos[sel]||{q:0,c:0};
+  if(side==='buy'){
+    if(amount+fee>P.cash)return alert(`Fonds insuffisants : il faut ${fmt(amount+fee)} $, vous avez ${fmt(P.cash)} $.`);
+    x.c=(x.c*x.q+amount+fee)/(x.q+q);x.q+=q;P.cash-=amount+fee;P.pos[sel]=x;
+    log(`Achat de ${q} ${sel} à ${fmt(a.price)} $ (frais ${fmt(fee)} $)`);
+  }else{
+    if(q>x.q)return alert(`Vous n'avez que ${x.q} ${sel}.`);
+    const pv=amount-fee-q*x.c;x.q-=q;P.cash+=amount-fee;
+    if(x.q===0)delete P.pos[sel];
+    log(`Vente de ${q} ${sel} à ${fmt(a.price)} $ : plus-value ${pv>=0?'+':''}${fmt(pv)} $`);
+  }
+  P.fees+=fee;P.orders++;record();save();render();
+}
+
+// ---------- Statistiques ----------
+function stats(){
+  const h=P.hist;if(h.length<3)return null;
+  const r=[];for(let i=1;i<h.length;i++)r.push(h[i][1]/h[i-1][1]-1);
+  const m=r.reduce((s,x)=>s+x,0)/r.length, sd=Math.sqrt(r.reduce((s,x)=>s+(x-m)**2,0)/(r.length-1));
+  const per=live?252*13:252; // en direct : ~13 relevés par séance de 6 h 30 toutes les 30 s
+  let peak=h[0][1],dd=0;h.forEach(x=>{peak=Math.max(peak,x[1]);dd=Math.min(dd,x[1]/peak-1)});
+  const vol=sd*Math.sqrt(per);
+  return{vol,sharpe:vol>0?(m*per-.02)/vol:0,dd};
+}
+
+// ---------- Affichage ----------
+function chart(){
+  const h=P.hist.slice(-300);if(h.length<2){$('#chart').innerHTML='<p class="mut">La courbe apparaîtra après les premières mises à jour.</p>';return}
+  const W=1000,H=220,v=h.map(x=>x[1]),b=h.map(x=>START*x[2]/h[0][2]*(h[0][1]/START));
+  const all=v.concat(b),mn=Math.min(...all),mx=Math.max(...all);
+  const X=i=>10+i*(W-20)/(h.length-1),Y=y=>15+(mx-y)*(H-30)/((mx-mn)||1);
+  const line=(a,c,w)=>`<polyline fill="none" stroke="${c}" stroke-width="${w}" points="${a.map((y,i)=>X(i)+','+Y(y)).join(' ')}"/>`;
+  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" id="cs">${line(b,'#55555f',2)}${line(v,'var(--ac)',3)}<line id="cx" y1="0" y2="${H}" stroke="#777" stroke-dasharray="4 4" style="display:none"/></svg><p class="mut" style="font-size:12px;margin:6px 0 0"><span style="color:var(--ac)">━</span> votre portefeuille &nbsp; <span style="color:#777">━</span> indice de référence (même mise de départ)</p>`;
+  const s=$('#cs');
+  s.onpointermove=s.onpointerdown=e=>{const r=s.getBoundingClientRect(),i=Math.max(0,Math.min(h.length-1,Math.round(((e.clientX-r.left)/r.width*W-10)/(W-20)*(h.length-1))));
+    $('#cx').setAttribute('x1',X(i));$('#cx').setAttribute('x2',X(i));$('#cx').style.display='';
+    $('#tip').innerHTML=`${new Date(h[i][0]).toLocaleString('fr-FR')} · <b>${fmt(v[i])} $</b> · <span class="${cl(v[i]-START)}">${pc(100*(v[i]/START-1))}</span>`};
+}
+function render(){
+  const val=value(),perf=100*(val/START-1),idx=index()-100;
+  $('#kVal').textContent=fmt(val)+' $';
+  $('#kPerf').innerHTML=`<span class="${cl(perf)}">${pc(perf)}</span>`;
+  $('#kIdx').innerHTML=`<span class="${cl(idx)}">${pc(idx)}</span>`;
+  $('#mkt').innerHTML=Object.values(M).map(a=>`<tr data-t="${a.t}" class="${a.t===sel?'sel':''}"><td><b>${a.t}</b> <span class="mut">${a.n}</span></td><td>${fmt(a.price)}</td><td class="${cl(a.price-a.prev)}">${pc(100*(a.price/a.prev-1))}</td><td class="${cl(a.price-a.start)}">${pc(100*(a.price/a.start-1))}</td></tr>`).join('');
+  const rows=Object.entries(P.pos).map(([t,x])=>{const v=x.q*M[t].price;return`<tr><td><b>${t}</b></td><td>${x.q}</td><td>${fmt(x.c)}</td><td>${fmt(v)}</td><td class="${cl(v-x.q*x.c)}">${fmt(v-x.q*x.c)}</td><td>${fmt(100*v/val,1)} %</td></tr>`});
+  rows.push(`<tr><td><b>Liquidités</b></td><td></td><td></td><td>${fmt(P.cash)}</td><td></td><td>${fmt(100*P.cash/val,1)} %</td></tr>`);
+  $('#pf').innerHTML=rows.join('');
+  const s=stats();
+  $('#stats').innerHTML=[['Ordres passés',P.orders],['Frais payés',fmt(P.fees)+' $'],
+    ['Volatilité annualisée',s?fmt(100*s.vol,1)+' %':'—'],['Ratio de Sharpe',s?fmt(s.sharpe):'—'],['Perte maximale',s?fmt(100*s.dd,1)+' %':'—']]
+    .map(([k,v])=>`<tr><td class="mut">${k}</td><td>${v}</td></tr>`).join('');
+  const all=store.get('sim_players',{});all[name]=P;
+  $('#rank').innerHTML=Object.entries(all).map(([n,p])=>[n,value(p)]).sort((a,b)=>b[1]-a[1])
+    .map(([n,v],i)=>`<tr><td>${i+1}. ${n===name?'<b>'+n+'</b>':n}</td><td>${fmt(v)} $</td><td class="${cl(v-START)}">${pc(100*(v/START-1))}</td></tr>`).join('');
+  $('#log').innerHTML=P.log.map(l=>`<div>${l}</div>`).join('')||'<div>Aucun ordre pour l’instant.</div>';
+  const a=M[sel],q=Math.floor(+$('#qty').value)||0;
+  $('#est').textContent=`${q} × ${a.t} à ${fmt(a.price)} $ = ${fmt(q*a.price)} $ (+ ${fmt(q*a.price*FEE)} $ de frais) · Liquidités : ${fmt(P.cash)} $`;
+  chart();
+}
+async function tick(){
+  if(live){const ok=await fetchLive();if(!ok)log('Cours non mis à jour (clé ou connexion ?)')}else simulate();
+  record();save();render();
+  $('#upd').textContent=(live?'Cours réels Finnhub':'Mode démo : cours simulés')+' · mis à jour à '+new Date().toLocaleTimeString('fr-FR');
+}
+
+// ---------- Démarrage ----------
+async function start(){
+  name=$('#name').value.trim().replace(/[^\w\- àâçéèêëîïôûùüÿ]/gi,'')||'joueur';
+  key=$('#key').value.trim();store.set('sim_last',{name,key});
+  initMarket();live=false;
+  if(key){$('#mode').textContent='Connexion…';const ok=await fetchLive();live=ok>0;
+    if(live)Object.values(M).forEach(a=>{const s=store.get('sim_start_live',{});a.start=s[a.t]||a.price;s[a.t]=a.start;store.set('sim_start_live',s)});
+    else alert('Impossible de récupérer les cours avec cette clé : passage en mode démo.')}
+  const all=store.get('sim_players',{});P=all[name]||newPlayer();
+  if(!all[name])log(`Bienvenue ${name} ! Vous démarrez avec 100 000 $.`);
+  record();save();
+  $('#mode').textContent=live?'Cours réels':'Mode démo';$('#mode').className='badge'+(live?' live':'');
+  $('#who').textContent=name;
+  $('#tk').innerHTML=Object.values(M).map(a=>`<option value="${a.t}">${a.t} — ${a.n}</option>`).join('');$('#tk').value=sel;
+  $('#start').classList.add('hide');$('#game').classList.remove('hide');
+  render();clearInterval(timer);timer=setInterval(tick,live?LIVE_MS:DEMO_MS);
+}
+$('#go').onclick=start;
+$('#name').onkeydown=e=>{if(e.key==='Enter')start()};
+$('#logout').onclick=()=>{clearInterval(timer);$('#game').classList.add('hide');$('#start').classList.remove('hide')};
+$('#buy').onclick=()=>order('buy');$('#sell').onclick=()=>order('sell');
+$('#tk').onchange=e=>{sel=e.target.value;render()};
+$('#qty').oninput=()=>render();
+$('#mkt').onclick=e=>{const r=e.target.closest('tr');if(r){sel=r.dataset.t;$('#tk').value=sel;render()}};
+const last=store.get('sim_last',null);if(last){$('#name').value=last.name;$('#key').value=last.key||''}
+</script>
+</body>
+</html>
